@@ -7152,29 +7152,56 @@ void ICACHE_RAM_ATTR isrRotaryEncoder()
 #endif
 
 #if USE_NEW_OLED_MENU
+static const int8_t quadTable[16] = {
+    0, // 00 -> 00
+   -1, // 00 -> 01
+   +1, // 00 -> 10
+    0, // 00 -> 11
+   +1, // 01 -> 00
+    0, // 01 -> 01
+    0, // 01 -> 10
+   -1, // 01 -> 11
+   -1, // 10 -> 00
+    0, // 10 -> 01
+    0, // 10 -> 10
+   +1, // 10 -> 11
+    0, // 11 -> 00
+   +1, // 11 -> 01
+   -1, // 11 -> 10
+    0  // 11 -> 11
+};
+
 void ICACHE_RAM_ATTR isrRotaryEncoderRotateForNewMenu()
 {
-    unsigned long interruptTime = millis();
-    static unsigned long lastInterruptTime = 0;
-    static unsigned long lastNavUpdateTime = 0;
-    static OLEDMenuNav lastNav;
-    OLEDMenuNav newNav;
-    if (interruptTime - lastInterruptTime > 150) {
-        if (!digitalRead(pin_data)) {
-            newNav = REVERSE_ROTARY_ENCODER_FOR_OLED_MENU ? OLEDMenuNav::DOWN : OLEDMenuNav::UP;
-        } else {
-            newNav = REVERSE_ROTARY_ENCODER_FOR_OLED_MENU ? OLEDMenuNav::UP : OLEDMenuNav::DOWN;
+    static uint8_t prevState = 0xFF;
+    static int8_t accum = 0;
+
+    uint8_t clk = digitalRead(pin_clk) ? 1 : 0;
+    uint8_t dt  = digitalRead(pin_data) ? 1 : 0;
+    uint8_t currState = (clk << 1) | dt;
+
+    if (prevState == 0xFF) {
+        prevState = currState;
+        return;
+    }
+
+    int8_t delta = quadTable[(prevState << 2) | currState];
+    prevState = currState;
+
+    if (delta == 0) {
+        return;
+    }
+
+    accum += delta;
+
+    if (accum >= 4 || accum <= -4) {
+        OLEDMenuNav dir = (accum > 0) ? OLEDMenuNav::DOWN : OLEDMenuNav::UP;
+        if (REVERSE_ROTARY_ENCODER_FOR_OLED_MENU) {
+            dir = (dir == OLEDMenuNav::DOWN) ? OLEDMenuNav::UP : OLEDMenuNav::DOWN;
         }
-        if (newNav != lastNav && (interruptTime - lastNavUpdateTime < 120)) {
-            // ignore rapid changes to filter out mis-reads. besides, you are not supposed to rotate the encoder this fast anyway
-            oledNav = lastNav = OLEDMenuNav::IDLE;
-        }
-        else{
-            lastNav = oledNav = newNav;
-            ++rotaryIsrID;
-            lastNavUpdateTime = interruptTime;
-        }
-        lastInterruptTime = interruptTime;
+        oledNav = dir;
+        ++rotaryIsrID;
+        accum = 0;
     }
 }
 void ICACHE_RAM_ATTR isrRotaryEncoderPushForNewMenu()
@@ -7199,7 +7226,8 @@ void setup()
     pinMode(pin_switch, INPUT_PULLUP);
 
 #if USE_NEW_OLED_MENU
-    attachInterrupt(digitalPinToInterrupt(pin_clk), isrRotaryEncoderRotateForNewMenu, FALLING);
+    attachInterrupt(digitalPinToInterrupt(pin_clk), isrRotaryEncoderRotateForNewMenu, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(pin_data), isrRotaryEncoderRotateForNewMenu, CHANGE);
     attachInterrupt(digitalPinToInterrupt(pin_switch), isrRotaryEncoderPushForNewMenu, FALLING);
     initOLEDMenu();
     initOSD();
