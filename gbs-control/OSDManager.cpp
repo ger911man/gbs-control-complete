@@ -72,40 +72,52 @@ bool osdAutoGain(OSDMenuConfig &config)
 // Added by Christopher Pawliuk - August 3rd 2025
 // Allows the user to toggle and adjust scanlines via the OSD.
 // https://github.com/cpawliuk/gbs-control-complete
+extern void enableScanlines();
+extern void disableScanlines();
+
 bool osdScanlines(OSDMenuConfig &config)
 {
-    int8_t currentScanlineStrength = uopt->scanlineStrength;
+    uint8_t strength = uopt->scanlineStrength;
 
     if (config.onChange) {
         if (config.inc) {
             if (!uopt->wantScanlines) {
-                currentScanlineStrength = 0x50;
                 uopt->wantScanlines = 1;
+                strength = 0x50;
+                uopt->scanlineStrength = strength;
+                enableScanlines();
             } else {
-                currentScanlineStrength = MAX(currentScanlineStrength - 0x10, 0x00);
+                strength = (strength >= 0x10) ? (uint8_t)(strength - 0x10) : 0x00;
+                uopt->scanlineStrength = strength;
+                GBS::MADPT_Y_MI_OFFSET::write(strength);
+                GBS::MADPT_UV_MI_OFFSET::write(strength);
             }
         } else {
-            currentScanlineStrength = MIN(currentScanlineStrength + 0x10, 0x60);
+            if (uopt->wantScanlines) {
+                if (strength < 0x50) {
+                    strength = (uint8_t)(strength + 0x10);
+                    uopt->scanlineStrength = strength;
+                    GBS::MADPT_Y_MI_OFFSET::write(strength);
+                    GBS::MADPT_UV_MI_OFFSET::write(strength);
+                } else {
+                    uopt->wantScanlines = 0;
+                    uopt->scanlineStrength = 0x50;
+                    disableScanlines();
+                }
+            }
         }
-
-        if (currentScanlineStrength == 0x60) {
-            uopt->wantScanlines = 0;
-            currentScanlineStrength = 0x50;
-        }
-
-        uopt->scanlineStrength = currentScanlineStrength;
-
-        GBS::MADPT_Y_MI_OFFSET::write(uopt->scanlineStrength);
-        GBS::MADPT_UV_MI_OFFSET::write(uopt->scanlineStrength);
         saveUserPrefs();
     }
 
     config.barLength = 6;
 
-    if (uopt->wantScanlines == 0) {
+    if (!uopt->wantScanlines) {
         config.barActiveLength = 0;
     } else {
-        config.barActiveLength = config.barLength - (uopt->scanlineStrength / 0x10);
+        uint8_t stepsFromMax = strength / 0x10;
+        config.barActiveLength = (stepsFromMax < config.barLength)
+            ? (uint8_t)(config.barLength - stepsFromMax)
+            : 1;
     }
 
     return true;
