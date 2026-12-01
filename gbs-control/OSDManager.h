@@ -249,12 +249,13 @@ public:
     void enter()
     {
         GBS::OSD_COMMAND_FINISH::write(false);
-        OSDMenuConfig config;
-        config.onChange = false;
+        OSDMenuConfig config = {0, 0, false, false};
         bool shouldEnter = (*handlers[cursor])(config);
         if (shouldEnter) {
             state = OSDState::SUB;
-            uint8_t active = 128.0 / config.barLength * config.barActiveLength;
+            uint8_t active = (config.barLength > 0)
+                ? (uint8_t)(((uint32_t)128 * config.barActiveLength) / config.barLength)
+                : 0;
             GBS::OSD_MENU_MOD_SEL::write(iconToRegValue(cursor));
             GBS::OSD_BAR_LENGTH::write(128);
             GBS::OSD_BAR_FOREGROUND_VALUE::write(active);
@@ -266,12 +267,12 @@ public:
     void submit(bool inc)
     {
         GBS::OSD_COMMAND_FINISH::write(false);
-        OSDMenuConfig config;
-        config.inc = inc;
-        config.onChange = true;
+        OSDMenuConfig config = {0, 0, true, inc};
         (*handlers[cursor])(config);
         GBS::OSD_MENU_MOD_SEL::write(iconToRegValue(cursor));
-        uint8_t active = 128 / config.barLength * config.barActiveLength;
+        uint8_t active = (config.barLength > 0)
+            ? (uint8_t)(((uint32_t)128 * config.barActiveLength) / config.barLength)
+            : 0;
         GBS::OSD_BAR_LENGTH::write(128);
         GBS::OSD_BAR_FOREGROUND_VALUE::write(active);
         GBS::OSD_COMMAND_FINISH::write(true);
