@@ -150,8 +150,23 @@ namespace {
     int8_t scaleYStep = 0;
     int8_t scaleXStep = 0;
 
+    uint8_t lastPresetId = 0xFF; // 0xFF = not known yet
+
+    void syncStepsWithPreset()
+    {
+        uint8_t id = GBS::GBS_PRESET_ID::read();
+        if (id != lastPresetId) {
+            lastPresetId = id;
+            moveXStep = 0;
+            moveYStep = 0;
+            scaleXStep = 0;
+            scaleYStep = 0;
+        }
+    }
+
     void applyAxisStep(int8_t &step, bool inc, void (*onInc)(), void (*onDec)(), OSDMenuConfig &config)
     {
+        syncStepsWithPreset();
         if (config.onChange) {
             if (inc && step < POS_LIMIT) {
                 ++step;
