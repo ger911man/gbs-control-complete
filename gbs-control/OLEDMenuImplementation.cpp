@@ -378,6 +378,9 @@ bool osdMenuHanlder(OLEDMenuManager *manager, OLEDMenuItem *, OLEDMenuNav nav, b
         if (left <= 0) {
             manager->unfreeze();
             osdManager.menuOff();
+        } else if (osdManager.isOff()) {
+            // OSD was closed from inside (for example the Exit icon)
+            manager->unfreeze();
         }
     }
     return true;

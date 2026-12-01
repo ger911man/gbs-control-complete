@@ -165,6 +165,10 @@ public:
             }
         }
     }
+    bool isOff() const
+    {
+        return state == OSDState::OFF;
+    }
     void resetPosition()
     {
         auto x_start = GBS::VDS_DIS_HB_SP::read();

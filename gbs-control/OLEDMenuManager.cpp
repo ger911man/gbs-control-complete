@@ -379,7 +379,16 @@ void OLEDMenuManager::tick(OLEDMenuNav nav)
             return;
         }
     } else {
+        bool screenSaverWasOn =
+            (curMili - lastKeyPressedTime > OLED_MENU_SCREEN_SAVER_KICK_IN_SECONDS * 1000);
         lastKeyPressedTime = curMili;
+        if (screenSaverWasOn) {
+            // The first key press only wakes up the display.
+            // Redraw the menu and ignore this input.
+            drawSubItems(peakItem());
+            this->lastUpdateTime = curMili;
+            return;
+        }
     }
     switch (nav) {
         case OLEDMenuNav::UP:

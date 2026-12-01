@@ -215,8 +215,7 @@ void initOSD()
 
     // consufuing, disabled for now
     // osdManager.registerIcon(OSDIcon::HUE, osdScanlines);
-    // osdManager.registerIcon(OSDIcon::VOLUME, osdLineFilter);
-
+    osdManager.registerIcon(OSDIcon::VOLUME, osdExitMenu); // Volume icon acts as "Exit"
     osdManager.registerIcon(OSDIcon::MOVE_Y, osdMoveY);
     osdManager.registerIcon(OSDIcon::MOVE_X, osdMoveX);
     osdManager.registerIcon(OSDIcon::SCALE_Y, osdScaleY);
