@@ -141,7 +141,7 @@ bool osdLineFilter(OSDMenuConfig &config)
 }
 */
 
-extern int16_t moveXCount, moveYCount, scaleXCount, scaleYCount;
+extern int16_t moveXCount, moveYCount;
 extern void syncMoveCounters();
 
 namespace {
@@ -162,14 +162,20 @@ namespace {
         config.barActiveLength = (uint8_t)(shown + MOVE_LIMIT);
     }
 
+    // A smaller register value means a bigger picture, so the bar grows
+    // when the value goes down.
+    void scaleBar(uint16_t value, uint16_t minVal, uint16_t maxVal, OSDMenuConfig &config)
+    {
+        if (value < minVal) value = minVal;
+        if (value > maxVal) value = maxVal;
+        config.barLength = 64;
+        config.barActiveLength = (uint8_t)(((uint32_t)(maxVal - value) * 64) / (maxVal - minVal));
+    }
+
     void moveXInc() { shiftHorizontalRight(); }
     void moveXDec() { shiftHorizontalLeft(); }
     void moveYInc() { shiftVerticalDownIF(); }
     void moveYDec() { shiftVerticalUpIF(); }
-    void scaleYInc() { scaleVertical(2, true); }
-    void scaleYDec() { scaleVertical(2, false); }
-    void scaleXInc() { scaleHorizontal(2, true); }
-    void scaleXDec() { scaleHorizontal(2, false); }
 }
 
 bool osdMoveX(OSDMenuConfig &config)
@@ -186,13 +192,19 @@ bool osdMoveY(OSDMenuConfig &config)
 
 bool osdScaleY(OSDMenuConfig &config)
 {
-    applyAxisStep(scaleYCount, config.inc, scaleYInc, scaleYDec, config);
+    if (config.onChange) {
+        scaleVertical(2, config.inc);
+    }
+    scaleBar(GBS::VDS_VSCALE::read(), 128, 1023, config);
     return true;
 }
 
 bool osdScaleX(OSDMenuConfig &config)
 {
-    applyAxisStep(scaleXCount, config.inc, scaleXInc, scaleXDec, config);
+    if (config.onChange) {
+        scaleHorizontal(2, config.inc);
+    }
+    scaleBar(GBS::VDS_HSCALE::read(), 256, 1023, config);
     return true;
 }
 

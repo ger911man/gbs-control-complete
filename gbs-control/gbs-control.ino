@@ -1852,7 +1852,7 @@ void resetModeDetect()
     //rto->coastPositionIsSet = false;
 }
 
-int16_t moveXCount = 0, moveYCount = 0, scaleXCount = 0, scaleYCount = 0;
+int16_t moveXCount = 0, moveYCount = 0;
 static uint8_t countersPresetId = 0xFF;
 
 // Reset the counters when the preset has changed
@@ -1861,7 +1861,7 @@ void syncMoveCounters()
     uint8_t id = GBS::GBS_PRESET_ID::read();
     if (id != countersPresetId) {
         countersPresetId = id;
-        moveXCount = moveYCount = scaleXCount = scaleYCount = 0;
+        moveXCount = moveYCount = 0;
     }
 }
 
@@ -1909,6 +1909,10 @@ void shiftHorizontal(uint16_t amountToShift, bool subtracting)
 void shiftHorizontalLeft()
 {
     syncMoveCounters();
+    if (moveXCount <= -MOVE_LIMIT) {
+        SerialM.println("limit");
+        return;
+    }
     shiftHorizontal(4, true);
     --moveXCount;
 }
@@ -1916,6 +1920,10 @@ void shiftHorizontalLeft()
 void shiftHorizontalRight()
 {
     syncMoveCounters();
+    if (moveXCount >= MOVE_LIMIT) {
+        SerialM.println("limit");
+        return;
+    }
     shiftHorizontal(4, false);
     ++moveXCount;
 }
@@ -1988,9 +1996,6 @@ void shiftHorizontalRightIF(uint8_t amount)
 void scaleHorizontal(uint16_t amountToScale, bool subtracting)
 {
     uint16_t hscale = GBS::VDS_HSCALE::read();
-
-    syncMoveCounters();
-    const uint16_t hscaleBefore = hscale;
 
     // smooth out areas of interest
     if (subtracting && (hscale == 513 || hscale == 512))
@@ -2096,9 +2101,6 @@ void scaleHorizontal(uint16_t amountToScale, bool subtracting)
 
     //SerialM.print("HB_ST: "); SerialM.println(GBS::VDS_HB_ST::read());
     //SerialM.print("HB_SP: "); SerialM.println(GBS::VDS_HB_SP::read());
-    if (hscale != hscaleBefore) {
-        if (subtracting) ++scaleXCount; else --scaleXCount;
-    }
     SerialM.print("HScale: ");
     SerialM.println(hscale);
     GBS::VDS_HSCALE::write(hscale);
@@ -2236,8 +2238,6 @@ void invertVS()
 void scaleVertical(uint16_t amountToScale, bool subtracting)
 {
     uint16_t vscale = GBS::VDS_VSCALE::read();
-    syncMoveCounters();
-    const uint16_t vscaleBefore = vscale;
 
     // least invasive "is vscaling enabled" check
     if (vscale == 1023) {
@@ -2265,9 +2265,6 @@ void scaleVertical(uint16_t amountToScale, bool subtracting)
         // don't enable vscale bypass here, since that disables ie line filter
     }
 
-    if (vscale != vscaleBefore) {
-        if (subtracting) ++scaleYCount; else --scaleYCount;
-    }
     SerialM.print("VScale: ");
     SerialM.println(vscale);
     GBS::VDS_VSCALE::write(vscale);
@@ -2333,6 +2330,10 @@ void shiftVerticalDown()
 void shiftVerticalUpIF()
 {
     syncMoveCounters();
+    if (moveYCount <= -MOVE_LIMIT) {
+        SerialM.println("limit");
+        return;
+    }
     // -4 to allow variance in source line count
     uint8_t offset = rto->videoStandardInput == 2 ? 4 : 1;
     uint16_t sourceLines = GBS::VPERIOD_IF::read() - offset;
@@ -2358,6 +2359,10 @@ void shiftVerticalUpIF()
 void shiftVerticalDownIF()
 {
     syncMoveCounters();
+    if (moveYCount >= MOVE_LIMIT) {
+        SerialM.println("limit");
+        return;
+    }
     uint8_t offset = rto->videoStandardInput == 2 ? 4 : 1;
     uint16_t sourceLines = GBS::VPERIOD_IF::read() - offset;
     // add an override for sourceLines, in case where the IF data is not available
@@ -8319,52 +8324,10 @@ void loop()
                 // actually requires full vertical mask + position offset calculation
             } break;
             case '6':
-                if (videoStandardInputIsPalNtscSd() && !rto->outModeHdBypass) {
-                    if (GBS::IF_HBIN_SP::read() >= 10) {                     // IF_HBIN_SP: min 2
-                        GBS::IF_HBIN_SP::write(GBS::IF_HBIN_SP::read() - 8); // canvas move right
-                        if ((GBS::IF_HSYNC_RST::read() - 4) > ((GBS::PLLAD_MD::read() >> 1) + 5)) {
-                            GBS::IF_HSYNC_RST::write(GBS::IF_HSYNC_RST::read() - 4); // shrink 1_0e
-                            GBS::IF_LINE_SP::write(GBS::IF_LINE_SP::read() - 4);     // and 1_22 to go with it
-                        }
-                    } else {
-                        SerialM.println("limit");
-                    }
-                } else if (!rto->outModeHdBypass) {
-                    if (GBS::IF_HB_SP2::read() >= 4)
-                        GBS::IF_HB_SP2::write(GBS::IF_HB_SP2::read() - 4); // 1_1a
-                    else
-                        GBS::IF_HB_SP2::write(GBS::IF_HSYNC_RST::read() - 0x30);
-                    if (GBS::IF_HB_ST2::read() >= 4)
-                        GBS::IF_HB_ST2::write(GBS::IF_HB_ST2::read() - 4); // 1_18
-                    else
-                        GBS::IF_HB_ST2::write(GBS::IF_HSYNC_RST::read() - 0x30);
-                    SerialM.print(F("IF_HB_ST2: "));
-                    SerialM.print(GBS::IF_HB_ST2::read(), HEX);
-                    SerialM.print(F(" IF_HB_SP2: "));
-                    SerialM.println(GBS::IF_HB_SP2::read(), HEX);
-                }
+                shiftHorizontalRight();
                 break;
             case '7':
-                if (videoStandardInputIsPalNtscSd() && !rto->outModeHdBypass) {
-                    if (GBS::IF_HBIN_SP::read() < 0x150) {                   // (arbitrary) max limit
-                        GBS::IF_HBIN_SP::write(GBS::IF_HBIN_SP::read() + 8); // canvas move left
-                    } else {
-                        SerialM.println("limit");
-                    }
-                } else if (!rto->outModeHdBypass) {
-                    if (GBS::IF_HB_SP2::read() < (GBS::IF_HSYNC_RST::read() - 0x30))
-                        GBS::IF_HB_SP2::write(GBS::IF_HB_SP2::read() + 4); // 1_1a
-                    else
-                        GBS::IF_HB_SP2::write(0);
-                    if (GBS::IF_HB_ST2::read() < (GBS::IF_HSYNC_RST::read() - 0x30))
-                        GBS::IF_HB_ST2::write(GBS::IF_HB_ST2::read() + 4); // 1_18
-                    else
-                        GBS::IF_HB_ST2::write(0);
-                    SerialM.print(F("IF_HB_ST2: "));
-                    SerialM.print(GBS::IF_HB_ST2::read(), HEX);
-                    SerialM.print(F(" IF_HB_SP2: "));
-                    SerialM.println(GBS::IF_HB_SP2::read(), HEX);
-                }
+                shiftHorizontalLeft();
                 break;
             case '8':
                 //SerialM.println("invert sync");
