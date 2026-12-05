@@ -29,26 +29,16 @@ bool osdBrightness(OSDMenuConfig &config)
 
 bool osdContrast(OSDMenuConfig &config)
 {
-    const uint8_t STEP = 8;
-    int16_t cur = GBS::ADC_RGCTRL::read();
+    const int16_t STEP = 8;
+    int16_t cur = GBS::VDS_Y_GAIN::read();
     if (config.onChange) {
-        if (uopt->enableAutoGain == 1) {
-            uopt->enableAutoGain = 0;
-            saveUserPrefs();
-        } else {
-            uopt->enableAutoGain = 0;
-        }
-        if (config.inc) {
-            cur = MAX(0, cur - STEP);
-        } else {
-            cur = MIN(cur + STEP, 255);
-        }
-        GBS::ADC_RGCTRL::write(cur);
-        GBS::ADC_GGCTRL::write(cur);
-        GBS::ADC_BGCTRL::write(cur);
+        cur += config.inc ? STEP : -STEP;
+        if (cur > 255) cur = 255;
+        if (cur < 0) cur = 0;
+        GBS::VDS_Y_GAIN::write((uint8_t)cur);
     }
-    config.barLength = 256 / STEP;
-    config.barActiveLength = (256 - cur) / STEP;
+    config.barLength = 255;
+    config.barActiveLength = (uint8_t)cur;
     return true;
 }
 

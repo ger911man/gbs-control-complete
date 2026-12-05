@@ -8954,6 +8954,24 @@ void loop()
 #include "webui_html.h"
 // gzip -c9 webui.html > webui_html && xxd -i webui_html > webui_html.h && rm webui_html && sed -i -e 's/unsigned char webui_html\[]/const uint8_t webui_html[] PROGMEM/' webui_html.h && sed -i -e 's/unsigned int webui_html_len/const unsigned int webui_html_len/' webui_html.h
 
+// Change brightness (VDS_Y_OFST, signed 8 bit) and stop at the ends
+void changeBrightness(int16_t delta)
+{
+    int16_t v = (int8_t)GBS::VDS_Y_OFST::read() + delta;
+    if (v > 127) v = 127;
+    if (v < -128) v = -128;
+    GBS::VDS_Y_OFST::write((uint8_t)(v & 0xFF));
+}
+
+// Change contrast (VDS_Y_GAIN, unsigned 8 bit) and stop at the ends
+void changeContrast(int16_t delta)
+{
+    int16_t v = (int16_t)GBS::VDS_Y_GAIN::read() + delta;
+    if (v > 255) v = 255;
+    if (v < 0) v = 0;
+    GBS::VDS_Y_GAIN::write((uint8_t)v);
+}
+
 void handleType2Command(char argument)
 {
     myLog("user", argument);
@@ -9236,48 +9254,50 @@ void handleType2Command(char argument)
             setAdcGain(GBS::ADC_RGCTRL::read() + 1);
             SerialM.println(GBS::ADC_RGCTRL::read(), HEX);
             break;
-        case 'A': {
+        case 'A': { // horizontal mask +
+            const uint16_t step = 16;
             uint16_t htotal = GBS::VDS_HSYNC_RST::read();
             uint16_t hbstd = GBS::VDS_DIS_HB_ST::read();
             uint16_t hbspd = GBS::VDS_DIS_HB_SP::read();
-            if ((hbstd > 4) && (hbspd < (htotal - 4))) {
-                GBS::VDS_DIS_HB_ST::write(GBS::VDS_DIS_HB_ST::read() - 4);
-                GBS::VDS_DIS_HB_SP::write(GBS::VDS_DIS_HB_SP::read() + 4);
+            if ((hbstd > step) && (hbspd < (htotal - step))) {
+                GBS::VDS_DIS_HB_ST::write(hbstd - step);
+                GBS::VDS_DIS_HB_SP::write(hbspd + step);
             } else {
                 SerialM.println("limit");
             }
         } break;
-        case 'B': {
+        case 'B': { // horizontal mask -
+            const uint16_t step = 16;
             uint16_t htotal = GBS::VDS_HSYNC_RST::read();
             uint16_t hbstd = GBS::VDS_DIS_HB_ST::read();
             uint16_t hbspd = GBS::VDS_DIS_HB_SP::read();
-            if ((hbstd < (htotal - 4)) && (hbspd > 4)) {
-                GBS::VDS_DIS_HB_ST::write(GBS::VDS_DIS_HB_ST::read() + 4);
-                GBS::VDS_DIS_HB_SP::write(GBS::VDS_DIS_HB_SP::read() - 4);
+            if ((hbstd < (htotal - step)) && (hbspd > step)) {
+                GBS::VDS_DIS_HB_ST::write(hbstd + step);
+                GBS::VDS_DIS_HB_SP::write(hbspd - step);
             } else {
                 SerialM.println("limit");
             }
         } break;
-        case 'C': {
-            // vert mask +
+        case 'C': { // vert mask +
+            const uint16_t step = 8;
             uint16_t vtotal = GBS::VDS_VSYNC_RST::read();
             uint16_t vbstd = GBS::VDS_DIS_VB_ST::read();
             uint16_t vbspd = GBS::VDS_DIS_VB_SP::read();
-            if ((vbstd > 6) && (vbspd < (vtotal - 4))) {
-                GBS::VDS_DIS_VB_ST::write(vbstd - 2);
-                GBS::VDS_DIS_VB_SP::write(vbspd + 2);
+            if ((vbstd > step + 4) && (vbspd < (vtotal - step - 2))) {
+                GBS::VDS_DIS_VB_ST::write(vbstd - step);
+                GBS::VDS_DIS_VB_SP::write(vbspd + step);
             } else {
                 SerialM.println("limit");
             }
         } break;
-        case 'D': {
-            // vert mask -
+        case 'D': { // vert mask -
+            const uint16_t step = 8;
             uint16_t vtotal = GBS::VDS_VSYNC_RST::read();
             uint16_t vbstd = GBS::VDS_DIS_VB_ST::read();
             uint16_t vbspd = GBS::VDS_DIS_VB_SP::read();
-            if ((vbstd < (vtotal - 4)) && (vbspd > 6)) {
-                GBS::VDS_DIS_VB_ST::write(vbstd + 2);
-                GBS::VDS_DIS_VB_SP::write(vbspd - 2);
+            if ((vbstd < (vtotal - step - 2)) && (vbspd > step + 4)) {
+                GBS::VDS_DIS_VB_ST::write(vbstd + step);
+                GBS::VDS_DIS_VB_SP::write(vbspd - step);
             } else {
                 SerialM.println("limit");
             }
@@ -9410,27 +9430,28 @@ void handleType2Command(char argument)
             break;
         case 'Z':
             // brightness++
-            GBS::VDS_Y_OFST::write(GBS::VDS_Y_OFST::read() + 1);
+            changeBrightness(8);
             SerialM.print(F("Brightness++ : "));
-            SerialM.println(GBS::VDS_Y_OFST::read(), DEC);
+            SerialM.println((int8_t)GBS::VDS_Y_OFST::read(), DEC);
             break;
         case 'T':
             // brightness--
-            GBS::VDS_Y_OFST::write(GBS::VDS_Y_OFST::read() - 1);
+            changeBrightness(-8);
             SerialM.print(F("Brightness-- : "));
-            SerialM.println(GBS::VDS_Y_OFST::read(), DEC);
-        break;
+            SerialM.println((int8_t)GBS::VDS_Y_OFST::read(), DEC);
+            break;
         case 'N':
             // contrast++
-            GBS::VDS_Y_GAIN::write(GBS::VDS_Y_GAIN::read() + 1);
+            changeContrast(8);
             SerialM.print(F("Contrast++ : "));
             SerialM.println(GBS::VDS_Y_GAIN::read(), DEC);
-        break;
+            break;
         case 'M':
             // contrast--
-            GBS::VDS_Y_GAIN::write(GBS::VDS_Y_GAIN::read() - 1);
+            changeContrast(-8);
             SerialM.print(F("Contrast-- : "));
             SerialM.println(GBS::VDS_Y_GAIN::read(), DEC);
+            break;
         break;
         case 'Q':
              // pb/u gain++
