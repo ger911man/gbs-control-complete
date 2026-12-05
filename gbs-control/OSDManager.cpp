@@ -145,24 +145,21 @@ extern int16_t moveXCount, moveYCount, scaleXCount, scaleYCount;
 extern void syncMoveCounters();
 
 namespace {
-    constexpr int8_t POS_LIMIT = 16;
-    constexpr uint8_t POS_BAR_LEN = POS_LIMIT * 2;
-
     void applyAxisStep(int16_t &count, bool inc, void (*onInc)(), void (*onDec)(), OSDMenuConfig &config)
     {
         syncMoveCounters();
         if (config.onChange) {
-            if (inc && count < POS_LIMIT) {
+            if (inc && count < MOVE_LIMIT) {
                 onInc();            // the counter changes inside this call
-            } else if (!inc && count > -POS_LIMIT) {
+            } else if (!inc && count > -MOVE_LIMIT) {
                 onDec();
             }
         }
         int16_t shown = count;
-        if (shown > POS_LIMIT) shown = POS_LIMIT;
-        if (shown < -POS_LIMIT) shown = -POS_LIMIT;
-        config.barLength = POS_BAR_LEN;
-        config.barActiveLength = (uint8_t)(shown + POS_LIMIT);
+        if (shown > MOVE_LIMIT) shown = MOVE_LIMIT;
+        if (shown < -MOVE_LIMIT) shown = -MOVE_LIMIT;
+        config.barLength = (uint8_t)(MOVE_LIMIT * 2);
+        config.barActiveLength = (uint8_t)(shown + MOVE_LIMIT);
     }
 
     void moveXInc() { shiftHorizontalRight(); }

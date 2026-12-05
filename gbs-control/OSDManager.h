@@ -3,6 +3,7 @@
 #include "tv5725.h"
 #define MENU_WIDTH 131
 #define MENU_HEIGHT 19
+constexpr int16_t MOVE_LIMIT = 64; // OSD/web/serial move limit, also sets the bar scale
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 typedef TV5725<GBS_ADDR> GBS;
