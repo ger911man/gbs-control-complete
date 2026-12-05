@@ -141,43 +141,28 @@ bool osdLineFilter(OSDMenuConfig &config)
 }
 */
 
+extern int16_t moveXCount, moveYCount, scaleXCount, scaleYCount;
+extern void syncMoveCounters();
+
 namespace {
     constexpr int8_t POS_LIMIT = 16;
     constexpr uint8_t POS_BAR_LEN = POS_LIMIT * 2;
 
-    int8_t moveXStep = 0;
-    int8_t moveYStep = 0;
-    int8_t scaleYStep = 0;
-    int8_t scaleXStep = 0;
-
-    uint8_t lastPresetId = 0xFF; // 0xFF = not known yet
-
-    void syncStepsWithPreset()
+    void applyAxisStep(int16_t &count, bool inc, void (*onInc)(), void (*onDec)(), OSDMenuConfig &config)
     {
-        uint8_t id = GBS::GBS_PRESET_ID::read();
-        if (id != lastPresetId) {
-            lastPresetId = id;
-            moveXStep = 0;
-            moveYStep = 0;
-            scaleXStep = 0;
-            scaleYStep = 0;
-        }
-    }
-
-    void applyAxisStep(int8_t &step, bool inc, void (*onInc)(), void (*onDec)(), OSDMenuConfig &config)
-    {
-        syncStepsWithPreset();
+        syncMoveCounters();
         if (config.onChange) {
-            if (inc && step < POS_LIMIT) {
-                ++step;
-                onInc();
-            } else if (!inc && step > -POS_LIMIT) {
-                --step;
+            if (inc && count < POS_LIMIT) {
+                onInc();            // the counter changes inside this call
+            } else if (!inc && count > -POS_LIMIT) {
                 onDec();
             }
         }
+        int16_t shown = count;
+        if (shown > POS_LIMIT) shown = POS_LIMIT;
+        if (shown < -POS_LIMIT) shown = -POS_LIMIT;
         config.barLength = POS_BAR_LEN;
-        config.barActiveLength = (uint8_t)(step + POS_LIMIT);
+        config.barActiveLength = (uint8_t)(shown + POS_LIMIT);
     }
 
     void moveXInc() { shiftHorizontalRight(); }
@@ -192,25 +177,25 @@ namespace {
 
 bool osdMoveX(OSDMenuConfig &config)
 {
-    applyAxisStep(moveXStep, config.inc, moveXInc, moveXDec, config);
+    applyAxisStep(moveXCount,  config.inc, moveXInc,  moveXDec,  config);
     return true;
 }
 
 bool osdMoveY(OSDMenuConfig &config)
 {
-    applyAxisStep(moveYStep, config.inc, moveYInc, moveYDec, config);
+    applyAxisStep(moveYCount,  config.inc, moveYInc,  moveYDec,  config);
     return true;
 }
 
 bool osdScaleY(OSDMenuConfig &config)
 {
-    applyAxisStep(scaleYStep, config.inc, scaleYInc, scaleYDec, config);
+    applyAxisStep(scaleYCount, config.inc, scaleYInc, scaleYDec, config);
     return true;
 }
 
 bool osdScaleX(OSDMenuConfig &config)
 {
-    applyAxisStep(scaleXStep, config.inc, scaleXInc, scaleXDec, config);
+    applyAxisStep(scaleXCount, config.inc, scaleXInc, scaleXDec, config);
     return true;
 }
 

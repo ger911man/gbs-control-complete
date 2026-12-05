@@ -1852,6 +1852,19 @@ void resetModeDetect()
     //rto->coastPositionIsSet = false;
 }
 
+int16_t moveXCount = 0, moveYCount = 0, scaleXCount = 0, scaleYCount = 0;
+static uint8_t countersPresetId = 0xFF;
+
+// Reset the counters when the preset has changed
+void syncMoveCounters()
+{
+    uint8_t id = GBS::GBS_PRESET_ID::read();
+    if (id != countersPresetId) {
+        countersPresetId = id;
+        moveXCount = moveYCount = scaleXCount = scaleYCount = 0;
+    }
+}
+
 void shiftHorizontal(uint16_t amountToShift, bool subtracting)
 {
     uint16_t hrst = GBS::VDS_HSYNC_RST::read();
@@ -1895,12 +1908,16 @@ void shiftHorizontal(uint16_t amountToShift, bool subtracting)
 
 void shiftHorizontalLeft()
 {
+    syncMoveCounters();
     shiftHorizontal(4, true);
+    --moveXCount;
 }
 
 void shiftHorizontalRight()
 {
+    syncMoveCounters();
     shiftHorizontal(4, false);
+    ++moveXCount;
 }
 
 // unused but may become useful
@@ -1971,6 +1988,9 @@ void shiftHorizontalRightIF(uint8_t amount)
 void scaleHorizontal(uint16_t amountToScale, bool subtracting)
 {
     uint16_t hscale = GBS::VDS_HSCALE::read();
+
+    syncMoveCounters();
+    const uint16_t hscaleBefore = hscale;
 
     // smooth out areas of interest
     if (subtracting && (hscale == 513 || hscale == 512))
@@ -2076,6 +2096,9 @@ void scaleHorizontal(uint16_t amountToScale, bool subtracting)
 
     //SerialM.print("HB_ST: "); SerialM.println(GBS::VDS_HB_ST::read());
     //SerialM.print("HB_SP: "); SerialM.println(GBS::VDS_HB_SP::read());
+    if (hscale != hscaleBefore) {
+        if (subtracting) ++scaleXCount; else --scaleXCount;
+    }
     SerialM.print("HScale: ");
     SerialM.println(hscale);
     GBS::VDS_HSCALE::write(hscale);
@@ -2213,6 +2236,8 @@ void invertVS()
 void scaleVertical(uint16_t amountToScale, bool subtracting)
 {
     uint16_t vscale = GBS::VDS_VSCALE::read();
+    syncMoveCounters();
+    const uint16_t vscaleBefore = vscale;
 
     // least invasive "is vscaling enabled" check
     if (vscale == 1023) {
@@ -2240,6 +2265,9 @@ void scaleVertical(uint16_t amountToScale, bool subtracting)
         // don't enable vscale bypass here, since that disables ie line filter
     }
 
+    if (vscale != vscaleBefore) {
+        if (subtracting) ++scaleYCount; else --scaleYCount;
+    }
     SerialM.print("VScale: ");
     SerialM.println(vscale);
     GBS::VDS_VSCALE::write(vscale);
@@ -2304,6 +2332,7 @@ void shiftVerticalDown()
 
 void shiftVerticalUpIF()
 {
+    syncMoveCounters();
     // -4 to allow variance in source line count
     uint8_t offset = rto->videoStandardInput == 2 ? 4 : 1;
     uint16_t sourceLines = GBS::VPERIOD_IF::read() - offset;
@@ -2323,10 +2352,12 @@ void shiftVerticalUpIF()
     }
     GBS::IF_VB_SP::write(stop);
     GBS::IF_VB_ST::write(start);
+    --moveYCount;
 }
 
 void shiftVerticalDownIF()
 {
+    syncMoveCounters();
     uint8_t offset = rto->videoStandardInput == 2 ? 4 : 1;
     uint16_t sourceLines = GBS::VPERIOD_IF::read() - offset;
     // add an override for sourceLines, in case where the IF data is not available
@@ -2346,6 +2377,7 @@ void shiftVerticalDownIF()
     }
     GBS::IF_VB_SP::write(stop);
     GBS::IF_VB_ST::write(start);
+    ++moveYCount;
 }
 
 void setHSyncStartPosition(uint16_t value)
@@ -9027,6 +9059,7 @@ void handleType2Command(char argument)
             uopt->wantScanlines = !uopt->wantScanlines;
             SerialM.print(F("scanlines: "));
             if (uopt->wantScanlines) {
+                enableScanlines();
                 SerialM.println(F("on (Line Filter recommended)"));
             } else {
                 disableScanlines();
