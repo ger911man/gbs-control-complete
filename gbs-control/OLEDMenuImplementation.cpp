@@ -371,6 +371,10 @@ bool osdMenuHanlder(OLEDMenuManager *manager, OLEDMenuItem *, OLEDMenuNav nav, b
                 }
                 start = millis();
                 break;
+            case OLEDMenuNav::BACK:
+                osdManager.tick(OSDNav::BACK);
+                start = millis(); // restart the 8 s timeout
+                break;
             default:
                 break;
         }

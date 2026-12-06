@@ -406,6 +406,12 @@ void OLEDMenuManager::tick(OLEDMenuNav nav)
                 this->state = OLEDMenuState::IDLE;
             }
             break;
+        case OLEDMenuNav::BACK:
+            if (peakItem() != rootItem) { // do nothing on the main menu
+                goBack();
+                this->state = OLEDMenuState::IDLE;
+            }
+            break;
         default:
             break;
     }

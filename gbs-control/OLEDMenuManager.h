@@ -21,6 +21,7 @@ enum class OLEDMenuNav
     UP,
     DOWN,
     ENTER,
+    BACK,
 };
 
 class OLEDMenuManager

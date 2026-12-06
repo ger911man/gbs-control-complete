@@ -7241,16 +7241,7 @@ void ICACHE_RAM_ATTR isrRotaryEncoderRotateForNewMenu()
         accum = 0;
     }
 }
-void ICACHE_RAM_ATTR isrRotaryEncoderPushForNewMenu()
-{
-    static unsigned long lastInterruptTime = 0;
-    unsigned long interruptTime = millis();
-    if (interruptTime - lastInterruptTime > 500) {
-        oledNav = OLEDMenuNav::ENTER;
-        ++rotaryIsrID;
-    }
-    lastInterruptTime = interruptTime;
-}
+#define LONG_PRESS_MS 700
 #endif
 
 void setup()
@@ -7265,7 +7256,6 @@ void setup()
 #if USE_NEW_OLED_MENU
     attachInterrupt(digitalPinToInterrupt(pin_clk), isrRotaryEncoderRotateForNewMenu, CHANGE);
     attachInterrupt(digitalPinToInterrupt(pin_data), isrRotaryEncoderRotateForNewMenu, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(pin_switch), isrRotaryEncoderPushForNewMenu, FALLING);
     initOLEDMenu();
     initOSD();
 #else
@@ -7840,6 +7830,35 @@ void loop()
 #endif
 
 #if USE_NEW_OLED_MENU
+    {
+        static bool lastRaw = false;      // last raw reading (true = pressed)
+        static bool stableDown = false;   // debounced state
+        static bool longHandled = false;
+        static unsigned long lastChange = 0;
+        static unsigned long downTime = 0;
+        const unsigned long DEBOUNCE_MS = 20;
+
+        bool raw = (digitalRead(pin_switch) == LOW);
+        if (raw != lastRaw) {
+            lastRaw = raw;
+            lastChange = millis();
+        }
+        if (raw != stableDown && (millis() - lastChange) >= DEBOUNCE_MS) {
+            stableDown = raw;
+            if (stableDown) {
+                downTime = millis();
+                longHandled = false;
+            } else if (!longHandled) {
+                oledNav = OLEDMenuNav::ENTER; // short press, on release
+                ++rotaryIsrID;
+            }
+        }
+        if (stableDown && !longHandled && (millis() - downTime) >= LONG_PRESS_MS) {
+            longHandled = true;
+            oledNav = OLEDMenuNav::BACK;
+            ++rotaryIsrID;
+        }
+    }
     uint8_t oldIsrID = rotaryIsrID;
     // make sure no rotary encoder isr happened while menu was updating.
     // skipping this check will make the rotary encoder not responsive randomly.
